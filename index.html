@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+
+    <title>Kyle's Online Photobooth</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css" rel="stylesheet"/>
+    <style>
+        .sticker {
+            position: absolute;
+            cursor: move;
+        }
+        #timer-display {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(0, 0, 0, 0.5);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 10px;
+            font-size: 2rem;
+            font-weight: bold;
+            text-align: center;
+            animation: fadeInOut 1s ease-in-out;
+        }
+        @keyframes fadeInOut {
+            0%, 100% { opacity: 0; }
+            50% { opacity: 1; }
+        }
+        .button {
+            transition: transform 0.2s;
+        }
+        .button:hover {
+            transform: scale(1.1);
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 flex flex-col items-center justify-center min-h-screen">
+    <h1 class="text-4xl font-extrabold text-white mb-6 animate-bounce">Kyle's Online Photobooth</h1>
+    <div class="flex flex-row items-start space-x-8">
+        <div class="flex flex-col items-center relative">
+            <video autoplay class="border-4 border-white rounded-lg mb-4 shadow-lg" id="video" playsinline></video>
+            <div id="timer-display" class="hidden"></div>
+            <div class="flex space-x-4 mb-4">
+                <button class="button bg-blue-600 text-white px-4 py-2 rounded-lg shadow-md" id="single-photo">Single Photo</button>
+                <button class="button bg-blue-600 text-white px-4 py-2 rounded-lg shadow-md" id="two-photo-collage">2-Photo Collage</button>
+                <button class="button bg-blue-600 text-white px-4 py-2 rounded-lg shadow-md" id="four-photo-collage">4-Photo Collage</button>
+                <button class="button bg-blue-600 text-white px-4 py-2 rounded-lg shadow-md" id="six-photo-collage">6-Photo Collage</button>
+            </div>
+            <div class="flex space-x-4 mb-4">
+                <input type="number" id="timer-input" placeholder="Enter time in seconds" class="mb-4 p-2 border rounded-lg shadow-md"/>
+                <button class="button bg-purple-600 text-white px-4 py-2 rounded-lg shadow-md" id="mirror-toggle">Mirror Camera</button>
+            </div>
+            <div class="flex space-x-4 mb-4">
+                <button class="button bg-green-600 text-white px-4 py-2 rounded-lg shadow-md" id="capture">Capture Photo</button>
+                <button class="button bg-red-600 text-white px-4 py-2 rounded-lg shadow-md" id="retake">Retake Photo</button>
+                <button class="button bg-yellow-600 text-white px-4 py-2 rounded-lg shadow-md" id="download">Download Photo</button>
+            </div>
+        </div>
+        <canvas class="border-4 border-white rounded-lg mb-4 shadow-lg" id="canvas"></canvas>
+    </div>
+    <script>
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const context = canvas.getContext('2d');
+        const captureButton = document.getElementById('capture');
+        const retakeButton = document.getElementById('retake');
+        const downloadButton = document.getElementById('download');
+        const timerInput = document.getElementById('timer-input');
+        const timerDisplay = document.getElementById('timer-display');
+        const mirrorToggle = document.getElementById('mirror-toggle');
+        let mode = 'single';
+        let photos = [];
+        let timer;
+
+        navigator.mediaDevices.getUserMedia({ video: true })
+            .then(stream => {
+                video.srcObject = stream;
+            })
+            .catch(err => {
+                console.error("Error accessing the camera: ", err);
+            });
+
+        document.getElementById('single-photo').addEventListener('click', () => {
+            mode = 'single';
+            photos = [];
+            clearCanvas();
+        });
+
+        document.getElementById('two-photo-collage').addEventListener('click', () => {
+            mode = 'two';
+            photos = [];
+            clearCanvas();
+        });
+
+        document.getElementById('four-photo-collage').addEventListener('click', () => {
+            mode = 'four';
+            photos = [];
+            clearCanvas();
+        });
+
+        document.getElementById('six-photo-collage').addEventListener('click', () => {
+            mode = 'six';
+            photos = [];
+            clearCanvas();
+        });
+
+        captureButton.addEventListener('click', () => {
+            const time = parseInt(timerInput.value) || 0;
+            if (time > 0) {
+                startTimer(time);
+            } else {
+                capturePhoto();
+            }
+        });
+
+        retakeButton.addEventListener('click', () => {
+            if (photos.length > 0) {
+                photos.pop();
+                drawCollage();
+            }
+        });
+
+        mirrorToggle.addEventListener('click', () => {
+            if (video.style.transform === 'scaleX(-1)') {
+                video.style.transform = 'scaleX(1)';
+            } else {
+                video.style.transform = 'scaleX(-1)';
+            }
+        });
+
+        function startTimer(seconds) {
+            timerDisplay.textContent = seconds;
+            timerDisplay.classList.remove('hidden');
+            timer = setInterval(() => {
+                seconds--;
+                timerDisplay.textContent = seconds;
+                if (seconds <= 0) {
+                    clearInterval(timer);
+                    timerDisplay.classList.add('hidden');
+                    capturePhoto();
+                }
+            }, 1000);
+        }
+
+        function capturePhoto() {
+            const photo = document.createElement('canvas');
+            photo.width = video.videoWidth;
+            photo.height = video.videoHeight;
+            const photoContext = photo.getContext('2d');
+            if (video.style.transform === 'scaleX(-1)') {
+                photoContext.translate(photo.width, 0);
+                photoContext.scale(-1, 1);
+            }
+            photoContext.drawImage(video, 0, 0, photo.width, photo.height);
+            photos.push(photo);
+
+            drawCollage();
+        }
+
+        function drawCollage() {
+            context.clearRect(0, 0, canvas.width, canvas.height);
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+
+            if (mode === 'single') {
+                context.drawImage(photos[0], 0, 0, canvas.width, canvas.height);
+            } else if (mode === 'two') {
+                if (photos[0]) drawImageWithAspectRatio(photos[0], 0, 0, canvas.width / 2, canvas.height);
+                if (photos[1]) drawImageWithAspectRatio(photos[1], canvas.width / 2, 0, canvas.width / 2, canvas.height);
+            } else if (mode === 'four') {
+                if (photos[0]) drawImageWithAspectRatio(photos[0], 0, 0, canvas.width / 2, canvas.height / 2);
+                if (photos[1]) drawImageWithAspectRatio(photos[1], canvas.width / 2, 0, canvas.width / 2, canvas.height / 2);
+                if (photos[2]) drawImageWithAspectRatio(photos[2], 0, canvas.height / 2, canvas.width / 2, canvas.height / 2);
+                if (photos[3]) drawImageWithAspectRatio(photos[3], canvas.width / 2, canvas.height / 2, canvas.width / 2, canvas.height / 2);
+            } else if (mode === 'six') {
+                const thirdWidth = canvas.width / 3;
+                const halfHeight = canvas.height / 2;
+                for (let i = 0; i < 3; i++) {
+                    if (photos[i]) drawImageWithAspectRatio(photos[i], i * thirdWidth, 0, thirdWidth, halfHeight);
+                    if (photos[i + 3]) drawImageWithAspectRatio(photos[i + 3], i * thirdWidth, halfHeight, thirdWidth, halfHeight);
+                }
+            }
+        }
+
+        function drawImageWithAspectRatio(img, x, y, width, height) {
+            const aspectRatio = img.width / img.height;
+            let drawWidth = width;
+            let drawHeight = height;
+
+            if (width / height > aspectRatio) {
+                drawWidth = height * aspectRatio;
+            } else {
+                drawHeight = width / aspectRatio;
+            }
+
+            const offsetX = (width - drawWidth) / 2;
+            const offsetY = (height - drawHeight) / 2;
+
+            context.drawImage(img, x + offsetX, y + offsetY, drawWidth, drawHeight);
+        }
+
+        function clearCanvas() {
+            context.clearRect(0, 0, canvas.width, canvas.height);
+        }
+
+        downloadButton.addEventListener('click', () => {
+            const link = document.createElement('a');
+            link.download = 'KPBImageDL.png';
+            link.href = canvas.toDataURL('image/png');
+
+            link.click();
+        });
+  </script>
+
+ </body>
+</html>
